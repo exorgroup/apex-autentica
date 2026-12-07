@@ -151,17 +151,28 @@ class GroupAdministration
      * matrix and the database agree. Identifiers the system does not know are skipped —
      * validating them is the caller's job and this must not invent rows either way.
      *
+     * Custom actions (`['tenants' => ['suspend']]`): a resource listed in `$customs` gets exactly
+     * those; a resource NOT listed keeps the custom actions it already has. (It used to lose
+     * them: the row was rewritten from the letters alone, so saving the matrix silently revoked
+     * every custom permission.) A custom action with no letters still keeps the row.
+     *
      * @param array<string, string> $permissions
+     * @param array<string, array<int, string>>|null $customs
      * @throws ProtectedGroupException
      */
-    public function setMatrix(Group $group, array $permissions): void
+    public function setMatrix(Group $group, array $permissions, ?array $customs = null): void
     {
         $this->assertNotProtected($group, 'edited here');
 
-        DB::transaction(function () use ($group, $permissions) {
+        DB::transaction(function () use ($group, $permissions, $customs) {
             $resources = SystemResource::whereIn('identifier', array_keys($permissions))
                 ->get()
                 ->keyBy('identifier');
+
+            $existing = Permission::where('permissionable_type', $group->getMorphClass())
+                ->where('permissionable_id', $group->id)
+                ->pluck('custom_permissions', 'system_resource_id');
+            $separator = config('autentica.permissions.custom.separator', ',');
 
             foreach ($permissions as $identifier => $letters) {
                 $resource = $resources->get($identifier);
@@ -171,8 +182,11 @@ class GroupAdministration
                 }
 
                 $letters = (string) $letters;
+                $custom = $customs !== null && array_key_exists($identifier, $customs)
+                    ? array_values(array_filter(array_map('strval', (array) $customs[$identifier])))
+                    : array_values(array_filter(explode($separator, (string) ($existing[$resource->id] ?? ''))));
 
-                if ($letters === '') {
+                if ($letters === '' && $custom === []) {
                     Permission::withTrashed()
                         ->where('permissionable_type', $group->getMorphClass())
                         ->where('permissionable_id', $group->id)
@@ -182,7 +196,7 @@ class GroupAdministration
                     continue;
                 }
 
-                Permission::createFor($group, $resource, $this->actionsFromLetters($letters));
+                Permission::createFor($group, $resource, [...$this->actionsFromLetters($letters), ...$custom]);
             }
         });
 
@@ -222,6 +236,32 @@ class GroupAdministration
      * @param Collection<int, Group> $groups
      * @return array<int, array<string, string>>
      */
+    /**
+     * Each group's custom actions per resource: `[groupId => ['tenants' => ['suspend']]]`, the
+     * companion of matrixFor() (whose letters cover only the six standard actions).
+     *
+     * @return array<int, array<string, array<int, string>>>
+     */
+    public function customsFor(Collection $groups): array
+    {
+        $separator = config('autentica.permissions.custom.separator', ',');
+        $out = array_fill_keys($groups->pluck('id')->all(), []);
+
+        Permission::with('systemResource')
+            ->whereIn('permissionable_id', $groups->pluck('id'))
+            ->where('permissionable_type', (new Group())->getMorphClass())
+            ->whereNotNull('custom_permissions')
+            ->get()
+            ->each(function ($permission) use (&$out, $separator) {
+                if ($permission->systemResource) {
+                    $out[$permission->permissionable_id][$permission->systemResource->identifier] =
+                        array_values(array_filter(explode($separator, (string) $permission->custom_permissions)));
+                }
+            });
+
+        return $out;
+    }
+
     public function matrixFor(Collection $groups): array
     {
         $permissions = Permission::with('systemResource')

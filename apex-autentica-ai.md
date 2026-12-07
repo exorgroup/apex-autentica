@@ -47,7 +47,10 @@ Effective permissions are the union of the user's own and those of every group t
 Most permissive wins; there are no deny rows.
 
 Anything outside the six actions goes to `custom_permissions` automatically and
-`hasPermission()` matches it transparently.
+`hasPermission()` matches it transparently. To show them on a permissions screen (apex-autentica-ui),
+list them in `autentica.permissions.custom.actions` as `resource => [action => label]`; a package that
+defines resources contributes its own. `GroupAdministration::setMatrix($group, $letters, $customs)`
+keeps a resource's customs unless `$customs` names that resource; `customsFor($groups)` reads them.
 
 Groups: `Group::grantPermission(SystemResource $resource, array $permissions)` — note this one
 takes a **model**, not an identifier string, unlike the user trait.

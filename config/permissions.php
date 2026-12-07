@@ -103,6 +103,16 @@ return [
     'custom' => [
         'separator' => ',',
         'max_length' => 255,
+
+        /*
+         * The custom actions each resource offers, as resource identifier => [action => label]:
+         * what a permissions screen lists beside the six standard ones. A package that defines
+         * resources contributes its own entries (per key, the host winning). A custom action
+         * not listed here can still be granted in code; it just has no checkbox.
+         *
+         *     'actions' => ['tenants' => ['suspend' => 'Suspend', 'impersonate' => 'Sign in as']],
+         */
+        'actions' => [],
     ],
 
     /*

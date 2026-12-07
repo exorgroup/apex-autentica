@@ -5,6 +5,22 @@ All notable changes to `exorgroup/apex-autentica` will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Saving the permission matrix revoked every custom permission.** `GroupAdministration::setMatrix()`
+  rewrote each row from its six letters, and `Permission::createFor()` writes `custom_permissions`
+  every time, so `suspend`, `impersonate`… on a saved row were silently lost. A resource not given
+  customs now keeps its own.
+
+### Added
+- `setMatrix($group, $permissions, ?$customs)`: `['tenants' => ['suspend']]` sets exactly those custom
+  actions on a resource; a custom action with no letters keeps the row.
+- `GroupAdministration::customsFor($groups)`: each group's custom actions per resource.
+- `autentica.permissions.custom.actions`: the custom actions each resource offers
+  (`resource => [action => label]`), contributed by the packages that define them, so a permissions
+  screen can list them.
+
 ## [0.3.0] - 2026-09-27
 
 ### Added
